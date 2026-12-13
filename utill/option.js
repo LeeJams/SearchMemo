@@ -49,7 +49,8 @@ export const allSearchOptions = [
     baseUrl: "https://search.brave.com/search?q=",
     region: "global",
   },
-  // Provider app links open installed apps; baseUrl remains the web fallback.
+  // Budgets apply to the complete percent-encoded link, not the draft length.
+  // These are best-effort handoff limits, not provider guarantees (see docs).
   {
     label: "ChatGPT",
     shortLabel: "GPT",
@@ -57,6 +58,7 @@ export const allSearchOptions = [
     baseUrl: "https://chatgpt.com",
     appUrl: "https://chatgpt.com/#native", // The home Universal Link requires #native.
     prefillUrl: "https://chatgpt.com/?prompt=",
+    prefillUrlLimit: 16000,
     region: "ai",
     copyToClipboard: true, // 클립보드 복사 필요
   },
@@ -66,6 +68,7 @@ export const allSearchOptions = [
     baseUrl: "https://claude.ai",
     appUrl: "https://claude.ai/new",
     prefillUrl: "https://claude.ai/new?q=",
+    prefillUrlLimit: 8000,
     region: "ai",
     copyToClipboard: true, // 클립보드 복사 필요
   },
@@ -85,6 +88,7 @@ export const allSearchOptions = [
     appUrl: "https://grok.com/",
     prefillUrl: "https://grok.com/?q=",
     prefillSuffix: "&autoSubmit=false",
+    prefillUrlLimit: 7000,
     region: "ai",
     copyToClipboard: true, // 클립보드 복사 필요
   },

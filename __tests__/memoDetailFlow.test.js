@@ -121,15 +121,38 @@ module.exports = [
       assert.ok(modifyIndex < copyIndex);
       assert.ok(copyIndex < searchIndex);
 
-      const headerSource = detailSource.slice(
-        detailSource.indexOf("<View style={[styles.header"),
-        detailSource.indexOf("<ScrollView")
-      );
+      const headerStart = detailSource.indexOf("<ScreenHeader");
+      assert.ok(headerStart >= 0);
+      const headerSource = detailSource.slice(headerStart, detailSource.indexOf("<ScrollView"));
       assert.doesNotMatch(headerSource, /openEditor/);
       assert.match(detailSource, /label=\{i18n\.t\("searchAction"\)\}/);
       assert.match(detailSource, /destructive/);
 
       assert.doesNotMatch(optionSource, /getFixedActionOptions/);
+    },
+  },
+  {
+    name: "AI shortcuts show service names and full text sharing stays independent of AI selection",
+    test() {
+      const detail = readSource("../components/memo/MemoDetailScreen.js");
+      const shortcut = detail.slice(detail.indexOf("function AIShortcut"), detail.indexOf("function DetailAction"));
+      assert.match(shortcut, /option\.shortLabel \|\| option\.label/);
+      assert.doesNotMatch(shortcut, /linkInput|modeLabel|showMode|t\("paste"\)/);
+      assert.match(detail, /await shareMemoText\(text\)/);
+      assert.doesNotMatch(detail, /shareMemoFile|setSharing/);
+      const share = detail.indexOf("onPress={share}");
+      assert.ok(share > 0 && share < detail.indexOf("{aiRows.map("));
+    },
+  },
+  {
+    name: "memo and service editors keep the same actions below the editable content",
+    test() {
+      const editor = readSource("../components/modal/MemoInputModal.js");
+      const settings = readSource("../components/settings/SearchOptionsScreen.js");
+      assert.ok(editor.indexOf("<TextInput") < editor.indexOf("<FormActions"));
+      assert.ok(settings.indexOf("</ScrollView>") < settings.indexOf("<FormActions"));
+      const actions = readSource("../components/ui/FormActions.js");
+      assert.match(actions, /onPress=\{onCancel\}[\s\S]*onPress=\{onSave\}/);
     },
   },
   {

@@ -17,8 +17,8 @@
     },
     "android": {
       "adaptiveIcon": {
-        "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#e1f3f5"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#112743"
       },
       "package": "com.leejam.searchmemo",
       "versionCode": 14
@@ -36,9 +36,6 @@
         "expo-build-properties",
         {
           "android": {
-            "compileSdkVersion": 36,
-            "targetSdkVersion": 36,
-            "buildToolsVersion": "36.0.0",
             "enableMinifyInReleaseBuilds": true
           }
         }
@@ -49,14 +46,10 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/icon.png",
+          "image": "./assets/splash.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#e1f3f5",
-          "ios": {
-            "image": "./assets/splash.png",
-            "enableFullScreenImage_legacy": true
-          }
+          "backgroundColor": "#112743"
         }
       ],
       "expo-sharing",

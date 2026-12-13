@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../../hooks/useTheme";
@@ -43,6 +43,7 @@ export default function MemoHomeScreen({ navigation }) {
   const defaultFolderId = selectedFolderId === "all" ? null : selectedFolderId;
 
   const openDetail = (memo) => {
+    Keyboard.dismiss();
     const route = buildMemoDetailRoute(memo);
     if (route) navigation.navigate(...route);
   };
@@ -177,7 +178,7 @@ const styles = StyleSheet.create({
     paddingLeft: 12,
     paddingRight: 2,
     borderWidth: 1,
-    borderRadius: 11,
+    borderRadius: 12,
   },
   searchInput: {
     flex: 1,

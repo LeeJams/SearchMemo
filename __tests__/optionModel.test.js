@@ -114,6 +114,42 @@ module.exports = [
     },
   },
   {
+    name: "configured AI link budgets include the full URL and never send partial text",
+    test() {
+      const { services } = loadOptionServices();
+      for (const [key, limit, param] of [
+        ["chatgpt", 16000, "prompt"],
+        ["claude", 8000, "q"],
+        ["grok", 7000, "q"],
+      ]) {
+        const option = services.allSearchOptions.find((item) => item.key === key);
+        const available = limit - option.prefillUrl.length - (option.prefillSuffix || "").length;
+        const mixed = "한글 📝 &?#/+'\n끝";
+        const encodedLength = encodeURIComponent(mixed).replace(/'/g, "%27").length;
+        for (const platform of ["ios", "android", "web"]) {
+          for (const text of [
+            "a".repeat(available),
+            "한".repeat(Math.floor(available / 9)),
+            "🔎".repeat(Math.floor(available / 12)),
+            mixed + "x".repeat(available - encodedLength),
+          ]) {
+            const plan = buildSearchLaunchPlan(option, text, platform);
+            assert.equal(plan.prefill, true);
+            assert.ok(plan.url.length <= limit);
+            assert.equal(new URL(plan.url).searchParams.get(param), text);
+            assert.equal(plan.clipboardText, text);
+            const longer = text + Array.from(text)[0];
+            const overflow = buildSearchLaunchPlan(option, longer, platform);
+            assert.equal(overflow.prefill, false);
+            assert.equal(overflow.url, platform === "web" ? option.baseUrl : option.appUrl);
+            assert.equal(overflow.clipboardText, longer);
+            assert.equal(overflow.truncated, false);
+          }
+        }
+      }
+    },
+  },
+  {
     name: "only verified AI providers prefill drafts while retaining native app fallbacks",
     test() {
       const { services } = loadOptionServices();
@@ -135,6 +171,7 @@ module.exports = [
         const option = services.allSearchOptions.find((item) => item.key === key);
         assert.equal(option.prefillUrl, undefined);
         const plan = buildSearchLaunchPlan(option, text, "ios");
+        assert.equal(plan.prefill, false);
         assert.equal(plan.url, option.iosAppUrl || option.appUrl || option.baseUrl);
         assert.equal(plan.clipboardText, text);
       }

@@ -34,6 +34,8 @@ export default function FolderBar({
     <View style={styles.container}>
       <FlatList
         horizontal
+        style={styles.folderList}
+        keyboardShouldPersistTaps="handled"
         data={options}
         keyExtractor={(item) => item.id || "unfiled"}
         showsHorizontalScrollIndicator={false}
@@ -42,7 +44,7 @@ export default function FolderBar({
           const selected = selectedFolderId === item.id;
           return (
             <Pressable
-              style={[
+              style={({ pressed }) => [
                 styles.folderChip,
                 {
                   backgroundColor: selected
@@ -50,6 +52,7 @@ export default function FolderBar({
                     : theme.backgroundSecondary,
                   borderColor: selected ? theme.primary : theme.border,
                 },
+                pressed && styles.pressed,
               ]}
               onPress={() => onSelectFolder(item.id)}
               accessibilityRole="button"
@@ -68,23 +71,19 @@ export default function FolderBar({
             </Pressable>
           );
         }}
-        ListFooterComponent={
-          <Pressable
-            style={[
-              styles.manageButton,
-              {
-                backgroundColor: theme.backgroundSecondary,
-                borderColor: theme.border,
-              },
-            ]}
-            onPress={onManageFolders}
-            accessibilityRole="button"
-            accessibilityLabel={i18n.t("manageFolders")}
-          >
-            <Feather name="folder-plus" size={17} color={theme.icon} />
-          </Pressable>
-        }
       />
+      <Pressable
+        style={({ pressed }) => [
+          styles.manageButton,
+          { backgroundColor: theme.backgroundSecondary, borderColor: theme.border },
+          pressed && styles.pressed,
+        ]}
+        onPress={onManageFolders}
+        accessibilityRole="button"
+        accessibilityLabel={i18n.t("manageFolders")}
+      >
+        <Feather name="folder-plus" size={18} color={theme.icon} />
+      </Pressable>
     </View>
   );
 }
@@ -92,11 +91,17 @@ export default function FolderBar({
 const styles = StyleSheet.create({
   container: {
     minHeight: 68,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingRight: 16,
   },
+  folderList: { flex: 1 },
+  pressed: { opacity: 0.72 },
   content: {
     alignItems: "center",
     gap: 8,
-    paddingHorizontal: 16,
+    paddingLeft: 16,
     paddingVertical: 12,
   },
   folderChip: {
@@ -108,6 +113,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
   },
   folderText: {
+    flexShrink: 1,
     fontSize: 13,
     fontFamily: "NotoSansKR",
   },

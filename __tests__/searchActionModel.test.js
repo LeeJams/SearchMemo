@@ -4,6 +4,8 @@ const path = require("node:path");
 
 const {
   MAX_SEARCH_URL_LENGTH,
+  MemoCopyError,
+  copyMemoText,
   buildSearchLaunchPlan,
   executeSearchLaunch,
 } = require("../utill/searchActionModel");
@@ -233,6 +235,73 @@ module.exports = [
         }
       );
       assert.deepEqual(opened, ["https://chatgpt.com/#native"]);
+    },
+  },
+  {
+    name: "AI handoff waits for the selected service notice after copying the full memo",
+    async test() {
+      const option = {
+        baseUrl: "https://example.com",
+        prefillUrl: "https://example.com/?q=",
+        prefillUrlLimit: 200,
+        copyToClipboard: true,
+      };
+      for (const [text, prefill] of [["메모 🔎", true], ["한".repeat(20000), false]]) {
+        const plan = buildSearchLaunchPlan(option, text, "ios");
+        const events = [];
+        await executeSearchLaunch(plan, {
+          copyText: async (value) => events.push(["copy", value]),
+          afterCopy: async (selected) => {
+            events.push(["notice", selected.prefill, selected.clipboardText]);
+            await new Promise(setImmediate);
+            events.push(["dismiss"]);
+          },
+          openUrl: async (url) => events.push(["open", url]),
+        });
+        assert.deepEqual(events, [
+          ["copy", text],
+          ["notice", prefill, text],
+          ["dismiss"],
+          ["open", plan.url],
+        ]);
+      }
+    },
+  },
+  {
+    name: "leaving the detail screen during the notice cancels every app and browser attempt",
+    async test() {
+      const plan = {
+        url: "https://example.com/?q=memo",
+        appUrl: "example://new",
+        fallbackUrl: "https://example.com",
+        clipboardText: "memo",
+      };
+      const result = await executeSearchLaunch(plan, {
+        copyText: async () => true,
+        afterCopy: async () => false,
+        openUrl: async () => assert.fail("Opened after leaving the memo"),
+      });
+      assert.equal(result, false);
+    },
+  },
+  {
+    name: "a false clipboard result stops both direct copy and AI handoff",
+    async test() {
+      const unavailable = async () => false;
+      await assert.rejects(copyMemoText("text", unavailable), MemoCopyError);
+      const plan = {
+        url: "https://chatgpt.com",
+        fallbackUrl: "https://chatgpt.com/",
+        clipboardText: "한".repeat(20000),
+      };
+      await assert.rejects(
+        executeSearchLaunch(plan, {
+          copyText: unavailable,
+          afterCopy: () => assert.fail("Displayed a success notice after a failed copy"),
+          openUrl: async () => assert.fail("Opened after a failed copy"),
+        }),
+        MemoCopyError
+      );
     },
   },
   {

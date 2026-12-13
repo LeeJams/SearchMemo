@@ -99,7 +99,7 @@ function MemoActionModal({ visible, closeModal, selectedMemo }) {
             backgroundColor: theme.textInputBG,
             borderColor: theme.border,
           },
-          pressed && { backgroundColor: theme.textInputBG },
+          pressed && styles.pressed,
         ]}
         onPress={() => handleOptionPress(option)}
         android_ripple={{ color: theme.border }}
@@ -302,7 +302,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 10,
     paddingHorizontal: 6,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
   },
   optionText: {

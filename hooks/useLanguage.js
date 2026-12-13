@@ -14,7 +14,7 @@ const LanguageContext = createContext({
 });
 
 export const LanguageProvider = ({ children }) => {
-  const [locale, setLocale] = useState(i18n.locale);
+  const [locale, setLocale] = useState(null);
 
   useEffect(() => {
     let isMounted = true;

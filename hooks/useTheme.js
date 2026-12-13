@@ -8,7 +8,7 @@ const ThemeContext = createContext();
 
 export const ThemeProvider = ({ children }) => {
   const systemTheme = useColorScheme();
-  const [themePreference, setThemePreference] = useState("system");
+  const [themePreference, setThemePreference] = useState(null);
 
   useEffect(() => {
     const loadTheme = async () => {

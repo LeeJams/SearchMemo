@@ -5,11 +5,13 @@ const testFiles = [
   "../__tests__/memoDetailFlow.test.js",
   "../__tests__/memoActionLayout.test.js",
   "../__tests__/searchActionModel.test.js",
+  "../__tests__/memoTransfer.test.js",
   "../__tests__/memoEditorModel.test.js",
   "../__tests__/folderModel.test.js",
   "../__tests__/optionModel.test.js",
   "../__tests__/promptModel.test.js",
   "../__tests__/backupModel.test.js",
+  "../__tests__/backupService.test.js",
   "../__tests__/translations.test.js",
 ];
 

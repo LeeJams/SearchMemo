@@ -17,6 +17,7 @@ import {
   SafeAreaView,
 } from "react-native-safe-area-context";
 import { useTheme } from "../../hooks/useTheme";
+import ScreenHeader from "../ui/ScreenHeader";
 import i18n from "../../locales/i18n";
 
 const { isFolderNameAvailable } = require("../../utill/folderModel");
@@ -80,6 +81,11 @@ export default function FolderManagerModal({
   };
 
   const confirmDelete = (folder) => {
+    if (Platform.OS === "web") {
+      const message = [i18n.t("deleteFolderTitle"), i18n.t("deleteFolderMessage")];
+      if (window.confirm(message.join("\n\n"))) onDelete(folder.id);
+      return;
+    }
     Alert.alert(
       i18n.t("deleteFolderTitle"),
       i18n.t("deleteFolderMessage"),
@@ -110,20 +116,7 @@ export default function FolderManagerModal({
             style={styles.container}
             behavior={Platform.OS === "ios" ? "padding" : undefined}
           >
-            <View style={[styles.header, { borderBottomColor: theme.border }]}>
-              <Pressable
-                style={styles.headerButton}
-                onPress={onClose}
-                accessibilityRole="button"
-                accessibilityLabel={i18n.t("close")}
-              >
-                <Feather name="x" size={22} color={theme.text} />
-              </Pressable>
-              <Text style={[styles.headerTitle, { color: theme.text }]}>
-                {i18n.t("manageFolders")}
-              </Text>
-              <View style={styles.headerButton} />
-            </View>
+            <ScreenHeader title={i18n.t("manageFolders")} onClose={onClose} />
 
             <View style={styles.form}>
               <TextInput
@@ -141,26 +134,35 @@ export default function FolderManagerModal({
                   styles.input,
                   {
                     backgroundColor: theme.textInputBG,
-                    borderColor: error ? "#D64545" : theme.border,
+                    borderColor: error ? theme.danger : theme.border,
                     color: theme.text,
                   },
                 ]}
                 accessibilityLabel={i18n.t("folderName")}
               />
               <Pressable
-                style={[styles.submit, { backgroundColor: theme.primary }]}
+                style={({ pressed }) => [
+                  styles.submit,
+                  { backgroundColor: theme.addButton },
+                  pressed && styles.pressed,
+                ]}
                 onPress={submit}
                 accessibilityRole="button"
                 accessibilityLabel={i18n.t(editingId ? "rename" : "newFolder")}
               >
-                <Text style={[styles.submitText, { color: theme.primaryText }]}>
+                <Text style={[styles.submitText, { color: theme.addButtonText }]}>
                   {i18n.t(editingId ? "rename" : "add")}
                 </Text>
               </Pressable>
             </View>
-            {error ? <Text style={styles.error}>{error}</Text> : null}
+            {error ? (
+              <Text accessibilityRole="alert" style={[styles.error, { color: theme.danger }]}>
+                {error}
+              </Text>
+            ) : null}
 
             <FlatList
+              keyboardShouldPersistTaps="handled"
               data={folders}
               keyExtractor={(item) => item.id}
               contentContainerStyle={styles.list}
@@ -215,7 +217,7 @@ export default function FolderManagerModal({
                     accessibilityRole="button"
                     accessibilityLabel={`${i18n.t("delete")} ${item.name}`}
                   >
-                    <Feather name="trash-2" size={18} color="#D64545" />
+                    <Feather name="trash-2" size={18} color={theme.danger} />
                   </Pressable>
                 </View>
               )}
@@ -231,25 +233,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  header: {
-    minHeight: 58,
-    flexDirection: "row",
-    alignItems: "center",
-    borderBottomWidth: 1,
-    paddingHorizontal: 4,
-  },
-  headerButton: {
-    width: 48,
-    height: 48,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: {
-    flex: 1,
-    textAlign: "center",
-    fontSize: 18,
-    fontFamily: "NotoSansKR",
-  },
   form: {
     flexDirection: "row",
     gap: 8,
@@ -261,24 +244,26 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingHorizontal: 14,
     borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: 12,
     fontSize: 15,
     fontFamily: "NotoSansKR-Regular",
   },
   submit: {
     minWidth: 72,
+    maxWidth: "48%",
     minHeight: 48,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 14,
-    borderRadius: 10,
+    borderRadius: 12,
   },
   submitText: {
+    textAlign: "center",
     fontSize: 14,
     fontFamily: "NotoSansKR",
   },
+  pressed: { opacity: 0.72 },
   error: {
-    color: "#D64545",
     paddingHorizontal: 18,
     paddingTop: 7,
     fontSize: 12,
@@ -296,7 +281,7 @@ const styles = StyleSheet.create({
     paddingLeft: 14,
     paddingRight: 4,
     borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: 14,
   },
   folderInfo: {
     flex: 1,

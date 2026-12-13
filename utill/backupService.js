@@ -13,7 +13,7 @@ export async function exportBackup(data) {
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
   const file = new File(Paths.cache, `memofind-backup-${timestamp}.json`);
   file.create({ overwrite: true, intermediates: true });
-  file.write(serializeBackup(data));
+  await file.write(serializeBackup(data));
 
   await Sharing.shareAsync(file.uri, {
     dialogTitle: "MemoFind backup",

@@ -13,6 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../../hooks/useTheme";
 import { useLanguage } from "../../hooks/useLanguage";
 import { exportBackup, pickAndParseBackup } from "../../utill/backupService";
+import ScreenHeader from "../ui/ScreenHeader";
 import i18n from "../../locales/i18n";
 
 const { mergeBackupData } = require("../../utill/backupModel");
@@ -98,20 +99,7 @@ export default function DataBackupScreen({
       edges={["top", "bottom", "left", "right"]}
       style={[styles.container, { backgroundColor: theme.background }]}
     >
-      <View style={[styles.header, { borderBottomColor: theme.border }]}>
-        <Pressable
-          style={styles.headerButton}
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel={i18n.t("close")}
-        >
-          <Feather name="chevron-left" size={22} color={theme.text} />
-        </Pressable>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>
-          {i18n.t("dataBackup")}
-        </Text>
-        <View style={styles.headerButton} />
-      </View>
+      <ScreenHeader title={i18n.t("dataBackup")} onBack={onClose} />
 
       <ScrollView
         contentContainerStyle={styles.content}
@@ -162,7 +150,7 @@ export default function DataBackupScreen({
           disabled={isWorking}
         />
         <BackupButton
-          icon="upload"
+          icon="download"
           title={i18n.t("importBackup")}
           description={i18n.t("importBackupDescription")}
           onPress={importBackup}
@@ -222,24 +210,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  header: {
-    minHeight: 60,
-    flexDirection: "row",
-    alignItems: "center",
-    borderBottomWidth: 1,
-  },
-  headerButton: {
-    width: 48,
-    height: 48,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: {
-    flex: 1,
-    textAlign: "center",
-    fontSize: 18,
-    fontFamily: "NotoSansKR",
-  },
   content: {
     padding: 16,
     gap: 12,
@@ -248,7 +218,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 18,
     borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: 14,
   },
   description: {
     marginTop: 10,
@@ -268,7 +238,7 @@ const styles = StyleSheet.create({
     gap: 9,
     padding: 13,
     borderWidth: 1,
-    borderRadius: 9,
+    borderRadius: 14,
   },
   warningText: {
     flex: 1,
@@ -283,7 +253,7 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 13,
     borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: 14,
   },
   actionIcon: {
     width: 42,
@@ -301,8 +271,8 @@ const styles = StyleSheet.create({
   },
   actionDescription: {
     marginTop: 3,
-    fontSize: 11,
-    lineHeight: 16,
+    fontSize: 12,
+    lineHeight: 18,
     fontFamily: "NotoSansKR-Regular",
   },
   working: {

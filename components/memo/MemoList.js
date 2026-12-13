@@ -17,6 +17,8 @@ function MemoList({ memos, openMemo, locale }) {
       keyExtractor={(item) => item.id.toString()}
       ItemSeparatorComponent={() => <View style={styles.separator} />}
       extraData={locale}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       alwaysBounceVertical={false}
       contentInsetAdjustmentBehavior="automatic"
     />

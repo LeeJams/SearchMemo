@@ -28,10 +28,12 @@ function buildAIPrefillUrl(option, text) {
   if (typeof option.prefillUrl !== "string") return null;
 
   try {
-    const encodedText = encodeURIComponent(text);
+    // Browsers also escape apostrophes in an HTTPS query.
+    const encodedText = encodeURIComponent(text).replace(/'/g, "%27");
     const url = option.prefillUrl + encodedText + (option.prefillSuffix || "");
     // Send the complete memo or keep the clipboard flow; never prefill a fragment.
-    return url.length <= MAX_SEARCH_URL_LENGTH ? url : null;
+    const limit = option.prefillUrlLimit ?? MAX_SEARCH_URL_LENGTH;
+    return url.length <= limit ? url : null;
   } catch {
     // A malformed UTF-16 string can still be copied, even when it cannot be URL-encoded.
     return null;
@@ -56,6 +58,7 @@ function buildSearchLaunchPlan(option, memoText, platform) {
       appUrl: appUrl && !appUrl.startsWith("https://") ? appUrl : null,
       fallbackUrl: (prefillUrl || appUrl) ? option.baseUrl : null,
       clipboardText: text,
+      prefill: Boolean(prefillUrl),
       truncated: false,
     };
   }
@@ -83,19 +86,33 @@ function buildSearchLaunchPlan(option, memoText, platform) {
   };
 }
 
+class MemoCopyError extends Error {}
+
+async function copyMemoText(text, copyText) {
+  if (typeof copyText !== "function") {
+    throw new TypeError("copyText is required for clipboard launch plans.");
+  }
+  try {
+    if ((await copyText(text)) === false) {
+      throw new Error("Clipboard unavailable");
+    }
+  } catch (error) {
+    throw new MemoCopyError(error?.message || "Clipboard unavailable");
+  }
+}
+
 async function executeSearchLaunch(
   plan,
-  { copyText, openUrl } = {}
+  { copyText, openUrl, afterCopy } = {}
 ) {
   if (!plan || typeof plan.url !== "string" || typeof openUrl !== "function") {
     throw new TypeError("A launch plan and openUrl function are required.");
   }
 
   if (plan.clipboardText !== null) {
-    if (typeof copyText !== "function") {
-      throw new TypeError("copyText is required for clipboard launch plans.");
-    }
-    await copyText(plan.clipboardText);
+    await copyMemoText(plan.clipboardText, copyText);
+    // A cancelled preview must stop the handoff, including all fallback URLs.
+    if (afterCopy && (await afterCopy(plan)) === false) return false;
   }
 
   // A successful app handoff must never also open a browser.
@@ -120,6 +137,8 @@ async function executeSearchLaunch(
 
 module.exports = {
   MAX_SEARCH_URL_LENGTH,
+  MemoCopyError,
+  copyMemoText,
   buildSearchLaunchPlan,
   executeSearchLaunch,
 };

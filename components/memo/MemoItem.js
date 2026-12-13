@@ -60,7 +60,7 @@ const styles = StyleSheet.create({
     minHeight: 82,
     flexDirection: "row",
     alignItems: "stretch",
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1,
     overflow: "hidden",
   },

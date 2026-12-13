@@ -4,6 +4,7 @@ import {
   Easing,
   Keyboard,
   Modal,
+  Platform,
   View,
   StyleSheet,
   Pressable,
@@ -12,6 +13,7 @@ import {
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import SettingsScreen from "../settings/SettingsScreen";
 import { useTheme } from "../../hooks/useTheme";
+import { useLanguage } from "../../hooks/useLanguage";
 import i18n from "../../locales/i18n";
 
 const RightSheet = ({
@@ -23,14 +25,17 @@ const RightSheet = ({
 }) => {
   const { width } = useWindowDimensions();
   const { theme } = useTheme();
+  useLanguage();
   // Keep a visible strip of the backdrop, even on narrow phones.
   const sheetWidth = Math.min(420, width - 48);
   const [mounted, setMounted] = useState(visible);
+  const [page, setPage] = useState(null);
   const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (visible) {
       Keyboard.dismiss();
+      setPage(null);
       setMounted(true);
     }
   }, [visible]);
@@ -41,7 +46,7 @@ const RightSheet = ({
       toValue: visible ? 1 : 0,
       duration: visible ? 260 : 220,
       easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
+      useNativeDriver: Platform.OS !== "web",
     });
     animation.start(({ finished }) => {
       if (finished && !visible) setMounted(false);
@@ -61,7 +66,7 @@ const RightSheet = ({
       visible={mounted}
       transparent={true}
       animationType="none"
-      onRequestClose={onClose}
+      onRequestClose={page ? () => setPage(null) : onClose}
     >
       <SafeAreaProvider>
         <View style={styles.container}>
@@ -92,6 +97,8 @@ const RightSheet = ({
               ]}
             >
               <SettingsScreen
+                page={page}
+                onNavigate={setPage}
                 memos={memos}
                 folders={folders}
                 onImportData={onImportData}
@@ -110,7 +117,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   sheetWrapper: {
     position: "absolute",
