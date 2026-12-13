@@ -4,18 +4,17 @@ const {
   createFolder,
   renameFolder,
   migrateFolderCollection,
-  parseStoredFolders,
 } = require("./folderModel");
 
-const FOLDERS_STORAGE_KEY = "memofind.folders.v1";
+const FOLDERS_STORAGE_KEY = "memofind.folders.v2";
+const LEGACY_FOLDERS_KEY = "memofind.folders.v1";
 
 export async function getFolders() {
-  try {
-    return parseStoredFolders(localStorage.getItem(FOLDERS_STORAGE_KEY));
-  } catch (error) {
-    console.error("Failed to fetch folders from storage", error);
-    return [];
-  }
+  const stored = localStorage.getItem(FOLDERS_STORAGE_KEY);
+  const value = stored ?? localStorage.getItem(LEGACY_FOLDERS_KEY);
+  const folders = value === null ? [] : JSON.parse(value);
+  if (!Array.isArray(folders)) throw new Error("invalid-stored-folders");
+  return { folders, legacy: stored === null };
 }
 
 export async function storeFolders(folders) {

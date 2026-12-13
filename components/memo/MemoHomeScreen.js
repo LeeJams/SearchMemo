@@ -26,12 +26,14 @@ export default function MemoHomeScreen({ navigation }) {
     openEditor,
     addFolder,
     updateFolder,
+    reorderFolder,
     removeFolder,
     importData,
   } = useMemoStore();
 
   const [query, setQuery] = useState("");
-  const [selectedFolderId, setSelectedFolderId] = useState("all");
+  const [folderFilter, setSelectedFolderId] = useState("all");
+  const selectedFolderId = folders.some(({ id }) => id === folderFilter) ? folderFilter : "all";
   const [foldersVisible, setFoldersVisible] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
 
@@ -49,8 +51,8 @@ export default function MemoHomeScreen({ navigation }) {
   };
 
   const deleteFolder = (id) => {
-    removeFolder(id);
-    if (selectedFolderId === id) setSelectedFolderId(null);
+    const targetId = removeFolder(id);
+    if (targetId && selectedFolderId === id) setSelectedFolderId(targetId);
   };
 
   const emptyMessage = query ? i18n.t("noMemoResults") : i18n.t("memoEmpty");
@@ -71,6 +73,7 @@ export default function MemoHomeScreen({ navigation }) {
       >
         <Feather name="search" size={18} color={theme.textSecondary} />
         <TextInput
+          {...theme.inputColors}
           value={query}
           onChangeText={setQuery}
           placeholder={i18n.t("searchMemos")}
@@ -93,7 +96,6 @@ export default function MemoHomeScreen({ navigation }) {
 
       <FolderBar
         folders={folders}
-        memos={memos}
         selectedFolderId={selectedFolderId}
         onSelectFolder={setSelectedFolderId}
         onManageFolders={() => setFoldersVisible(true)}
@@ -130,15 +132,15 @@ export default function MemoHomeScreen({ navigation }) {
         <Pressable
           style={({ pressed }) => [
             styles.addButton,
-            { backgroundColor: theme.addButton },
+            { backgroundColor: theme.primary },
             pressed && styles.pressed,
           ]}
           onPress={() => openEditor({ folderId: defaultFolderId })}
           accessibilityRole="button"
           accessibilityLabel={i18n.t("writeMemo")}
         >
-          <Feather name="plus" size={19} color={theme.addButtonText} />
-          <Text style={[styles.buttonText, { color: theme.addButtonText }]}>
+          <Feather name="plus" size={19} color={theme.primaryText} />
+          <Text style={[styles.buttonText, { color: theme.primaryText }]}>
             {i18n.t("writeMemo")}
           </Text>
         </Pressable>
@@ -150,6 +152,7 @@ export default function MemoHomeScreen({ navigation }) {
         memos={memos}
         onAdd={addFolder}
         onRename={updateFolder}
+        onReorder={reorderFolder}
         onDelete={deleteFolder}
         onClose={() => setFoldersVisible(false)}
       />

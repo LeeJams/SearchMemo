@@ -1,46 +1,19 @@
 import { useState, useEffect } from "react";
-import { buildMemo, buildUpdatedMemo, getMemos, storeMemos } from "../utill/memo";
-
-const { migrateMemoCollection } = require("../utill/memoModel");
+import { buildMemo, buildUpdatedMemo, storeMemos } from "../utill/memo";
 
 export function useMemos() {
-  const [memos, setMemos] = useState([]);
-  const [isInit, setIsInit] = useState(false);
+  const [memos, setMemos] = useState(null);
   const [storageError, setStorageError] = useState(null);
 
   useEffect(() => {
-    let isMounted = true;
-
-    getMemos()
-      .then((loadedMemos) => {
-        if (!isMounted) return;
-        setMemos(loadedMemos);
-      })
-      .catch((error) => {
-        if (!isMounted) return;
-        console.error("Failed to initialize memos", error);
-        setStorageError(error);
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsInit(true);
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (isInit) {
+    if (memos) {
       storeMemos(memos).then((success) => {
         if (!success) {
           setStorageError(new Error("Failed to store memos"));
         }
       });
     }
-  }, [memos, isInit]);
+  }, [memos]);
 
   const addMemo = (memoData) => {
     setMemos((currentMemos) => [buildMemo(memoData), ...currentMemos]);
@@ -58,7 +31,7 @@ export function useMemos() {
     setMemos((currentMemos) => currentMemos.filter((memo) => memo.id !== id));
   };
 
-  const moveMemosFromFolder = (folderId, nextFolderId = null) => {
+  const moveMemosFromFolder = (folderId, nextFolderId) => {
     setMemos((currentMemos) =>
       currentMemos.map((memo) =>
         memo.folderId === folderId
@@ -72,18 +45,14 @@ export function useMemos() {
     );
   };
 
-  const replaceMemos = (nextMemos) => {
-    setMemos(migrateMemoCollection(nextMemos));
-  };
-
   return {
-    memos,
-    isInit,
+    memos: memos ?? [],
+    isInit: memos !== null,
     storageError,
     addMemo,
     updateMemo,
     deleteMemo,
     moveMemosFromFolder,
-    replaceMemos,
+    replaceMemos: setMemos,
   };
 }

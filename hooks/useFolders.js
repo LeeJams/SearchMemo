@@ -2,48 +2,31 @@ import { useEffect, useState } from "react";
 import {
   buildFolder,
   buildRenamedFolder,
-  getFolders,
   storeFolders,
 } from "../utill/folder";
 
-const { migrateFolderCollection } = require("../utill/folderModel");
+const { moveFolder, isFolderNameAvailable } = require("../utill/folderModel");
 
 export function useFolders() {
-  const [folders, setFolders] = useState([]);
-  const [isInit, setIsInit] = useState(false);
+  const [folders, setFolders] = useState(null);
   const [storageError, setStorageError] = useState(null);
 
   useEffect(() => {
-    let isMounted = true;
-    getFolders()
-      .then((loadedFolders) => {
-        if (isMounted) setFolders(loadedFolders);
-      })
-      .catch((error) => {
-        if (isMounted) setStorageError(error);
-      })
-      .finally(() => {
-        if (isMounted) setIsInit(true);
-      });
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!isInit) return;
+    if (!folders?.length) return;
     storeFolders(folders).then((success) => {
       if (!success) setStorageError(new Error("Failed to store folders"));
     });
-  }, [folders, isInit]);
+  }, [folders]);
 
   const addFolder = (name) => {
+    if (!isFolderNameAvailable(folders, name)) return null;
     const folder = buildFolder({ name });
     setFolders((current) => [...current, folder]);
     return folder;
   };
 
   const updateFolder = (id, name) => {
+    if (!isFolderNameAvailable(folders, name, id)) return;
     setFolders((current) =>
       current.map((folder) =>
         folder.id === id ? buildRenamedFolder(folder, name) : folder
@@ -51,21 +34,16 @@ export function useFolders() {
     );
   };
 
-  const deleteFolder = (id) => {
-    setFolders((current) => current.filter((folder) => folder.id !== id));
-  };
-
-  const replaceFolders = (nextFolders) => {
-    setFolders(migrateFolderCollection(nextFolders));
+  const reorderFolder = (id, offset) => {
+    setFolders((current) => moveFolder(current, id, offset));
   };
 
   return {
-    folders,
-    isInit,
+    folders: folders ?? [],
     storageError,
     addFolder,
     updateFolder,
-    deleteFolder,
-    replaceFolders,
+    reorderFolder,
+    replaceFolders: setFolders,
   };
 }

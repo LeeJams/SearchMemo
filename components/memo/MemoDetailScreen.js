@@ -412,13 +412,13 @@ function DetailAction({
 }) {
   const { theme } = useTheme();
   const labelColor = prominent
-    ? theme.addButtonText
+    ? theme.primaryText
     : active ? theme.primary : theme.text;
   let foregroundColor = active ? theme.primary : theme.icon;
   if (destructive) {
     foregroundColor = theme.danger;
   } else if (prominent) {
-    foregroundColor = theme.addButtonText;
+    foregroundColor = theme.primaryText;
   }
 
   return (
@@ -426,7 +426,7 @@ function DetailAction({
       style={({ pressed }) => [
         styles.action,
         iconOnly && styles.iconAction,
-        prominent && { backgroundColor: theme.addButton },
+        prominent && { backgroundColor: theme.primary },
         active && { backgroundColor: theme.textInputBG },
         pressed && styles.pressed,
       ]}

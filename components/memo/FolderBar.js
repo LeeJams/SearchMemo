@@ -1,55 +1,68 @@
-import React, { useMemo } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useRef } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { useLanguage } from "../../hooks/useLanguage";
 import { useTheme } from "../../hooks/useTheme";
 import i18n from "../../locales/i18n";
 
-const { PROMPTS_FOLDER_ID } = require("../../utill/memoModel");
-
 export default function FolderBar({
   folders,
-  memos,
   selectedFolderId,
   onSelectFolder,
   onManageFolders,
+  editor = false,
 }) {
   const { theme } = useTheme();
-  const { locale } = useLanguage();
-  const options = useMemo(() => {
-    const values = [
-      { id: "all", label: i18n.t("all") },
-      { id: null, label: i18n.t("memos") },
-    ];
-    if (memos.some((memo) => memo.folderId === PROMPTS_FOLDER_ID)) {
-      values.push({ id: PROMPTS_FOLDER_ID, label: i18n.t("prompts") });
+  const scroll = useRef(null);
+  const positions = useRef(new Map());
+  const viewport = useRef({ x: 0, width: 0 });
+  const options = editor ? folders : [{ id: "all", name: i18n.t("all") }, ...folders];
+
+  // A newly created or reordered folder can be beyond the visible chips.
+  const reveal = (id) => {
+    const layout = positions.current.get(id);
+    const { x, width } = viewport.current;
+    if (!layout || !width) return;
+    const right = layout.x + layout.width;
+    if (layout.x < x || right > x + width) {
+      const offset = layout.x < x ? layout.x - 16 : right - width + 8;
+      scroll.current?.scrollTo({ x: Math.max(0, offset), animated: false });
     }
-    return [
-      ...values,
-      ...folders.map((folder) => ({ id: folder.id, label: folder.name })),
-    ];
-  }, [folders, memos, locale]);
+  };
+  useEffect(() => {
+    reveal(selectedFolderId);
+  }, [selectedFolderId]);
 
   return (
-    <View style={styles.container}>
-      <FlatList
+    <View style={[styles.container, !editor && styles.home]}>
+      <ScrollView
+        ref={scroll}
         horizontal
         style={styles.folderList}
+        onLayout={({ nativeEvent }) => {
+          viewport.current.width = nativeEvent.layout.width;
+          reveal(selectedFolderId);
+        }}
+        onScroll={({ nativeEvent }) => {
+          viewport.current.x = nativeEvent.contentOffset.x;
+        }}
+        scrollEventThrottle={16}
         keyboardShouldPersistTaps="handled"
-        data={options}
-        keyExtractor={(item) => item.id || "unfiled"}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.content}
-        renderItem={({ item }) => {
+      >
+        {options.map((item) => {
           const selected = selectedFolderId === item.id;
           return (
             <Pressable
+              key={item.id}
+              onLayout={({ nativeEvent }) => {
+                positions.current.set(item.id, nativeEvent.layout);
+                if (selected) reveal(item.id);
+              }}
               style={({ pressed }) => [
                 styles.folderChip,
                 {
-                  backgroundColor: selected
-                    ? theme.primary
-                    : theme.backgroundSecondary,
+                  backgroundColor: selected ? theme.primary : theme.backgroundSecondary,
                   borderColor: selected ? theme.primary : theme.border,
                 },
                 pressed && styles.pressed,
@@ -57,8 +70,15 @@ export default function FolderBar({
               onPress={() => onSelectFolder(item.id)}
               accessibilityRole="button"
               accessibilityState={{ selected }}
-              accessibilityLabel={item.label}
+              accessibilityLabel={item.name}
             >
+              {editor && (
+                <Feather
+                  name="folder"
+                  size={15}
+                  color={selected ? theme.primaryText : theme.icon}
+                />
+              )}
               <Text
                 numberOfLines={1}
                 style={[
@@ -66,12 +86,12 @@ export default function FolderBar({
                   { color: selected ? theme.primaryText : theme.text },
                 ]}
               >
-                {item.label}
+                {item.name}
               </Text>
             </Pressable>
           );
-        }}
-      />
+        })}
+      </ScrollView>
       <Pressable
         style={({ pressed }) => [
           styles.manageButton,
@@ -80,7 +100,7 @@ export default function FolderBar({
         ]}
         onPress={onManageFolders}
         accessibilityRole="button"
-        accessibilityLabel={i18n.t("manageFolders")}
+        accessibilityLabel={i18n.t(editor ? "newFolder" : "manageFolders")}
       >
         <Feather name="folder-plus" size={18} color={theme.icon} />
       </Pressable>
@@ -89,34 +109,22 @@ export default function FolderBar({
 }
 
 const styles = StyleSheet.create({
-  container: {
-    minHeight: 68,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingRight: 16,
-  },
+  container: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 },
+  home: { flex: 0, minHeight: 68, paddingRight: 16 },
   folderList: { flex: 1 },
   pressed: { opacity: 0.72 },
-  content: {
-    alignItems: "center",
-    gap: 8,
-    paddingLeft: 16,
-    paddingVertical: 12,
-  },
+  content: { alignItems: "center", gap: 8, paddingLeft: 16, paddingVertical: 8 },
   folderChip: {
     minHeight: 44,
     maxWidth: 160,
-    justifyContent: "center",
-    paddingHorizontal: 15,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 13,
     borderWidth: 1,
     borderRadius: 22,
   },
-  folderText: {
-    flexShrink: 1,
-    fontSize: 13,
-    fontFamily: "NotoSansKR",
-  },
+  folderText: { flexShrink: 1, fontSize: 13, fontFamily: "NotoSansKR" },
   manageButton: {
     width: 44,
     height: 44,

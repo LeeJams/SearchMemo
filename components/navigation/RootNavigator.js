@@ -15,7 +15,7 @@ const Stack = createNativeStackNavigator();
 export default function RootNavigator() {
   const {
     folders,
-    includePromptsFolder,
+    addFolder,
     editorVisible,
     editingMemo,
     editorFolderId,
@@ -46,7 +46,7 @@ export default function RootNavigator() {
         visible={editorVisible}
         memo={editingMemo}
         folders={folders}
-        includePromptsFolder={includePromptsFolder}
+        onAddFolder={addFolder}
         initialFolderId={editorFolderId}
         onClose={closeEditor}
         onSave={saveMemo}

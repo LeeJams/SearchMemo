@@ -1,10 +1,9 @@
-import React, { useEffect, useMemo, useReducer, useState } from "react";
+import React, { useEffect, useReducer, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -16,7 +15,8 @@ import {
   SafeAreaView,
 } from "react-native-safe-area-context";
 import { colorOptions } from "../../utill/option";
-import { useLanguage } from "../../hooks/useLanguage";
+import FolderBar from "../memo/FolderBar";
+import FolderNameForm from "./FolderNameForm";
 import { useTheme } from "../../hooks/useTheme";
 import FormActions from "../ui/FormActions";
 import i18n from "../../locales/i18n";
@@ -24,7 +24,6 @@ import i18n from "../../locales/i18n";
 const {
   DEFAULT_MEMO_COLOR,
   MEMO_MAX_LENGTH,
-  PROMPTS_FOLDER_ID,
 } = require("../../utill/memoModel");
 const {
   createMemoColorPaletteState,
@@ -35,13 +34,14 @@ export default function MemoInputModal({
   visible,
   memo,
   folders,
-  includePromptsFolder,
+  onAddFolder,
   initialFolderId,
   onClose,
   onSave,
 }) {
   const { theme } = useTheme();
-  const { locale } = useLanguage();
+  const input = useRef(null);
+  const [addingFolder, setAddingFolder] = useState(false);
   const [text, setText] = useState("");
   const [colorPalette, dispatchColorPalette] = useReducer(
     memoColorPaletteReducer,
@@ -53,6 +53,7 @@ export default function MemoInputModal({
 
   useEffect(() => {
     if (!visible) return;
+    setAddingFolder(false);
     setText(memo?.text || "");
     dispatchColorPalette({
       type: "reset",
@@ -62,16 +63,15 @@ export default function MemoInputModal({
     setWarning(false);
   }, [visible, memo, initialFolderId]);
 
-  const folderOptions = useMemo(() => {
-    const options = [{ id: null, label: i18n.t("memos") }];
-    if (includePromptsFolder || folderId === PROMPTS_FOLDER_ID) {
-      options.push({ id: PROMPTS_FOLDER_ID, label: i18n.t("prompts") });
+  const finishAddingFolder = (name) => {
+    if (name) {
+      const folder = onAddFolder(name);
+      if (!folder) return;
+      setFolderId(folder.id);
     }
-    return [
-      ...options,
-      ...folders.map((folder) => ({ id: folder.id, label: folder.name })),
-    ];
-  }, [folders, folderId, includePromptsFolder, locale]);
+    setAddingFolder(false);
+    input.current?.focus();
+  };
 
   const save = () => {
     if (!text.trim()) {
@@ -93,7 +93,8 @@ export default function MemoInputModal({
       animationType="slide"
       presentationStyle="fullScreen"
       onRequestClose={
-        colorPalette.visible ? () => dispatchColorPalette({ type: "close" }) : onClose
+        addingFolder ? () => finishAddingFolder()
+          : colorPalette.visible ? () => dispatchColorPalette({ type: "close" }) : onClose
       }
     >
       <SafeAreaProvider>
@@ -126,97 +127,69 @@ export default function MemoInputModal({
               </Text>
             </View>
 
-            <View style={styles.folderToolbar}>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                contentContainerStyle={styles.folderOptions}
-                style={styles.optionsScroll}
-              >
-                {folderOptions.map((option) => {
-                  const selected = folderId === option.id;
-                  return (
-                    <Pressable
-                      key={option.id || "unfiled"}
-                      style={[
-                        styles.folderChip,
-                        {
-                          backgroundColor: selected
-                            ? theme.primary
-                            : theme.backgroundSecondary,
-                          borderColor: selected
-                            ? theme.primary
-                            : theme.border,
-                        },
-                      ]}
-                      onPress={() => {
-                        setFolderId(option.id);
-                        dispatchColorPalette({ type: "close" });
-                      }}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected }}
-                      accessibilityLabel={option.label}
-                    >
-                      <Feather
-                        name="folder"
-                        size={15}
-                        color={selected ? theme.primaryText : theme.icon}
-                      />
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          styles.folderText,
-                          {
-                            color: selected
-                              ? theme.primaryText
-                              : theme.text,
-                          },
-                        ]}
-                      >
-                        {option.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.paletteButton,
-                  {
-                    backgroundColor: theme.textInputBG,
-                    borderColor: colorPalette.visible
-                      ? theme.primary
-                      : theme.border,
-                  },
-                  pressed && styles.pressed,
-                ]}
-                onPress={() =>
-                  dispatchColorPalette({ type: "toggle" })
-                }
-                accessibilityRole="button"
-                accessibilityState={{ expanded: colorPalette.visible }}
-                accessibilityLabel={i18n.t("memoColor")}
-              >
-                <View
-                  style={[
-                    styles.currentColor,
+            {addingFolder ? (
+              <View style={styles.newFolder}>
+                <FolderNameForm
+                  folders={folders}
+                  onSubmit={finishAddingFolder}
+                  onCancel={() => finishAddingFolder()}
+                />
+              </View>
+            ) : (
+              <View style={styles.folderToolbar}>
+                <FolderBar
+                  editor
+                  folders={folders}
+                  selectedFolderId={folderId}
+                  onSelectFolder={(id) => {
+                    setFolderId(id);
+                    dispatchColorPalette({ type: "close" });
+                  }}
+                  onManageFolders={() => {
+                    dispatchColorPalette({ type: "close" });
+                    setAddingFolder(true);
+                  }}
+                />
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.paletteButton,
                     {
-                      backgroundColor: color,
-                      borderColor: theme.border,
+                      backgroundColor: theme.textInputBG,
+                      borderColor: colorPalette.visible
+                        ? theme.primary
+                        : theme.border,
                     },
+                    pressed && styles.pressed,
                   ]}
-                />
-                <Feather
-                  name={colorPalette.visible ? "chevron-up" : "chevron-down"}
-                  size={15}
-                  color={theme.icon}
-                />
-              </Pressable>
-            </View>
+                  onPress={() =>
+                    dispatchColorPalette({ type: "toggle" })
+                  }
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: colorPalette.visible }}
+                  accessibilityLabel={i18n.t("memoColor")}
+                >
+                  <View
+                    style={[
+                      styles.currentColor,
+                      {
+                        backgroundColor: color,
+                        borderColor: theme.border,
+                      },
+                    ]}
+                  />
+                  <Feather
+                    name={colorPalette.visible ? "chevron-up" : "chevron-down"}
+                    size={15}
+                    color={theme.icon}
+                  />
+                </Pressable>
+              </View>
+            )}
 
             <View style={styles.editor}>
               <TextInput
+                ref={input}
+                {...theme.inputColors}
                 style={[
                   styles.textInput,
                   {
@@ -307,7 +280,7 @@ export default function MemoInputModal({
               )}
             </View>
 
-            <FormActions onCancel={onClose} onSave={save} />
+            {!addingFolder && <FormActions onCancel={onClose} onSave={save} />}
           </KeyboardAvoidingView>
         </SafeAreaView>
       </SafeAreaProvider>
@@ -362,30 +335,7 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingBottom: 4,
   },
-  optionsScroll: {
-    flex: 1,
-  },
-  folderOptions: {
-    alignItems: "center",
-    gap: 8,
-    paddingLeft: 16,
-    paddingVertical: 8,
-  },
-  folderChip: {
-    minHeight: 44,
-    maxWidth: 160,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 13,
-    borderWidth: 1,
-    borderRadius: 22,
-  },
-  folderText: {
-    flexShrink: 1,
-    fontSize: 13,
-    fontFamily: "NotoSansKR",
-  },
+  newFolder: { paddingTop: 6, paddingBottom: 10 },
   paletteButton: {
     width: 52,
     height: 44,

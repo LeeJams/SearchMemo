@@ -28,7 +28,7 @@ export default function FormActions({ onCancel, onSave, saving = false }) {
         style={({ pressed }) => [
           styles.actionButton,
           styles.saveButton,
-          { backgroundColor: theme.addButton },
+          { backgroundColor: theme.primary },
           pressed && styles.pressed,
         ]}
         onPress={onSave}
@@ -38,11 +38,11 @@ export default function FormActions({ onCancel, onSave, saving = false }) {
         accessibilityLabel={i18n.t("save")}
       >
         {saving ? (
-          <ActivityIndicator size="small" color={theme.addButtonText} />
+          <ActivityIndicator size="small" color={theme.primaryText} />
         ) : (
-          <Feather name="check" size={20} color={theme.addButtonText} />
+          <Feather name="check" size={20} color={theme.primaryText} />
         )}
-        <Text style={[styles.actionText, { color: theme.addButtonText }]}>
+        <Text style={[styles.actionText, { color: theme.primaryText }]}>
           {i18n.t("save")}
         </Text>
       </Pressable>

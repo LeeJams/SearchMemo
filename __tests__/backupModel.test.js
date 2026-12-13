@@ -101,6 +101,44 @@ module.exports = [
     },
   },
   {
+    name: "restoring onto a fresh install keeps backup order and the renamed or deleted Memos folder",
+    test() {
+      const seed = {
+        ...folder,
+        id: "memos",
+        nameKey: "memos",
+        name: "Memos",
+        updatedAt: fixedNow().toISOString(),
+      };
+      const renamed = {
+        ...folder,
+        id: "memos",
+        name: "Diary",
+        updatedAt: "2026-05-01T00:00:00.000Z",
+      };
+      const fresh = { folders: [seed], memos: [] };
+      for (const folders of [[folder, renamed], [folder]]) {
+        const imported = parseBackup(serializeBackup({ folders, memos: [memo] }, fixedNow));
+        assert.deepEqual(mergeBackupData(fresh, imported).folders, folders);
+      }
+      const legacy = { folders: [folder], memos: [{ ...memo, folderId: null }] };
+      assert.deepEqual(mergeBackupData(fresh, legacy).folders, [seed, folder]);
+    },
+  },
+  {
+    name: "merging appends new folders without sorting the existing order by edit time",
+    test() {
+      const travel = { ...folder, id: "travel", name: "Travel" };
+      const renamed = { ...folder, name: "Work", updatedAt: fixedNow().toISOString() };
+      const diary = { ...folder, id: "diary", name: "Diary" };
+      const merged = mergeBackupData(
+        { folders: [travel, folder] },
+        { folders: [diary, renamed] }
+      );
+      assert.deepEqual(merged.folders, [travel, renamed, diary]);
+    },
+  },
+  {
     name: "backup merge keeps the newest duplicate and adds new ids",
     test() {
       const importedPrompt = {

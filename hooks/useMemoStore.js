@@ -1,14 +1,18 @@
-import React, { createContext, useContext, useEffect, useReducer } from "react";
+import React, { createContext, useContext, useEffect, useReducer, useState } from "react";
 import { Alert } from "react-native";
 import { useMemos } from "./useMemos";
 import { useFolders } from "./useFolders";
 import { useLanguage } from "./useLanguage";
+import { getFolders } from "../utill/folder";
+import { getMemos } from "../utill/memo";
 import i18n from "../locales/i18n";
 
+const { mergePromptsIntoMemos } = require("../utill/memoModel");
 const {
-  PROMPTS_FOLDER_ID,
-  mergePromptsIntoMemos,
-} = require("../utill/memoModel");
+  prepareLibrary,
+  localizeFolders,
+  folderDeletionTarget,
+} = require("../utill/folderModel");
 const {
   INITIAL_MEMO_DETAIL_FLOW,
   memoDetailFlowReducer,
@@ -16,8 +20,13 @@ const {
 
 const MemoStoreContext = createContext(null);
 
+function folderLabels() {
+  return { memos: i18n.t("memos"), prompts: i18n.t("prompts") };
+}
+
 export function MemoStoreProvider({ children }) {
   const { locale } = useLanguage();
+  const [loadFailed, setLoadFailed] = useState(false);
   const {
     memos,
     isInit,
@@ -30,10 +39,9 @@ export function MemoStoreProvider({ children }) {
   } = useMemos();
   const {
     folders,
-    isInit: areFoldersInitialized,
     addFolder,
     updateFolder,
-    deleteFolder,
+    reorderFolder,
     replaceFolders,
     storageError: folderStorageError,
   } = useFolders();
@@ -44,13 +52,38 @@ export function MemoStoreProvider({ children }) {
   );
 
   useEffect(() => {
+    if (!locale || loadFailed) return;
+    if (isInit) {
+      replaceFolders((current) => localizeFolders(current, folderLabels()));
+      return;
+    }
+    let active = true;
+    // Both reads must succeed before either persistence effect can run.
+    Promise.all([getFolders(), getMemos()])
+      .then(([stored, notes]) => {
+        if (!active) return;
+        const library = prepareLibrary({ ...stored, memos: notes }, folderLabels());
+        replaceFolders(library.folders);
+        replaceMemos(library.memos);
+      })
+      .catch((error) => {
+        if (!active) return;
+        console.warn("Unable to load memos and folders", error);
+        setLoadFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [locale, isInit, loadFailed, replaceFolders, replaceMemos]);
+
+  useEffect(() => {
     if (storageError || folderStorageError) {
       Alert.alert(i18n.t("settings"), i18n.t("storageError"));
     }
   }, [storageError, folderStorageError, locale]);
 
   const openEditor = ({ memoId = null, folderId = null } = {}) =>
-    dispatchEditorFlow({ type: "openEditor", memoId, folderId });
+    dispatchEditorFlow({ type: "openEditor", memoId, folderId: folderId ?? folders[0].id });
 
   const closeEditor = () => dispatchEditorFlow({ type: "closeEditor" });
 
@@ -63,8 +96,11 @@ export function MemoStoreProvider({ children }) {
   };
 
   const removeFolder = (id) => {
-    moveMemosFromFolder(id, null);
-    deleteFolder(id);
+    const target = folderDeletionTarget(folders, id);
+    if (!target) return null;
+    moveMemosFromFolder(id, target.id);
+    replaceFolders(folders.filter((folder) => folder.id !== id));
+    return target.id;
   };
 
   const importData = ({
@@ -72,8 +108,15 @@ export function MemoStoreProvider({ children }) {
     prompts: importedPrompts,
     folders: importedFolders,
   }) => {
-    replaceMemos(mergePromptsIntoMemos(importedMemos, importedPrompts));
-    replaceFolders(importedFolders || []);
+    const library = prepareLibrary(
+      {
+        memos: mergePromptsIntoMemos(importedMemos, importedPrompts),
+        folders: importedFolders,
+      },
+      folderLabels()
+    );
+    replaceMemos(library.memos);
+    replaceFolders(library.folders);
   };
 
   const findMemo = (id) => memos.find((memo) => memo.id === id) || null;
@@ -81,10 +124,9 @@ export function MemoStoreProvider({ children }) {
   const value = {
     memos,
     folders,
-    initialized: isInit && areFoldersInitialized,
-    includePromptsFolder: memos.some(
-      (memo) => memo.folderId === PROMPTS_FOLDER_ID
-    ),
+    initialized: isInit,
+    loadFailed,
+    retryLoad: () => setLoadFailed(false),
     editorVisible: editorFlow.editorVisible,
     editingMemo: findMemo(editorFlow.editingMemoId),
     editorFolderId: editorFlow.editorFolderId,
@@ -95,15 +137,12 @@ export function MemoStoreProvider({ children }) {
     deleteMemo,
     addFolder,
     updateFolder,
+    reorderFolder,
     removeFolder,
     importData,
   };
 
-  return (
-    <MemoStoreContext.Provider value={value}>
-      {children}
-    </MemoStoreContext.Provider>
-  );
+  return <MemoStoreContext.Provider value={value}>{children}</MemoStoreContext.Provider>;
 }
 
 export const useMemoStore = () => useContext(MemoStoreContext);

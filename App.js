@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import "react-native-gesture-handler";
-import { Animated, Image, Platform, StyleSheet } from "react-native";
+import { Animated, Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Feather } from "@expo/vector-icons";
 import { isRunningInExpoGo } from "expo";
@@ -20,6 +20,8 @@ import RootNavigator from "./components/navigation/RootNavigator";
 import { ThemeProvider, useTheme } from "./hooks/useTheme";
 import { LanguageProvider, useLanguage } from "./hooks/useLanguage";
 import { MemoStoreProvider, useMemoStore } from "./hooks/useMemoStore";
+import { BRAND_NAVY } from "./utill/theme";
+import i18n from "./locales/i18n";
 
 const IS_EXPO_GO = isRunningInExpoGo();
 const USE_NATIVE_SPLASH = Platform.OS !== "web" && !IS_EXPO_GO;
@@ -72,7 +74,7 @@ function LaunchSplash({ navigationReady }) {
       style={{
         ...StyleSheet.absoluteFill,
         opacity,
-        backgroundColor: "#112743",
+        backgroundColor: BRAND_NAVY,
         alignItems: "center",
         justifyContent: "center",
       }}
@@ -96,7 +98,7 @@ function AppContent() {
   });
   const { theme, themeName, themePreference } = useTheme();
   const { locale } = useLanguage();
-  const { initialized } = useMemoStore();
+  const { initialized, loadFailed, retryLoad } = useMemoStore();
   const navigationTheme = useMemo(() => {
     const base = themeName === "dark" ? DarkTheme : DefaultTheme;
     return {
@@ -128,7 +130,19 @@ function AppContent() {
           </NavigationContainer>
         </>
       )}
-      <LaunchSplash navigationReady={navigationReady} />
+      {loadFailed && (
+        <View style={{ flex: 1, justifyContent: "center", padding: 32, backgroundColor: theme.background }}>
+          <Text accessibilityRole="alert" style={{ textAlign: "center", color: theme.text }}>
+            {i18n.t("libraryLoadError")}
+          </Text>
+          <Pressable accessibilityRole="button" onPress={retryLoad} style={{ padding: 16 }}>
+            <Text style={{ textAlign: "center", color: theme.primary, fontWeight: "600" }}>
+              {i18n.t("retry")}
+            </Text>
+          </Pressable>
+        </View>
+      )}
+      <LaunchSplash navigationReady={navigationReady || loadFailed} />
     </>
   );
 }

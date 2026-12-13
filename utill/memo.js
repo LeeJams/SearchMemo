@@ -5,6 +5,7 @@ const {
   createMemo,
   updateMemo,
   parseStoredMemos,
+  migrateMemoCollection,
   formatMemoDateFromIso,
   mergePromptsIntoMemos,
 } = require("./memoModel");
@@ -15,31 +16,28 @@ const LEGACY_MEMOS_STORAGE_KEY = "memos";
 const LEGACY_PROMPTS_STORAGE_KEY = "prompts";
 
 export async function getMemos() {
-  try {
-    const currentValue = localStorage.getItem(MEMOS_STORAGE_KEY);
-    if (currentValue !== null) {
-      return parseStoredMemos(currentValue);
-    }
-
-    const [legacyMemoValue, legacyPromptValue] = await Promise.all([
-      AsyncStorage.getItem(LEGACY_MEMOS_STORAGE_KEY),
-      AsyncStorage.getItem(LEGACY_PROMPTS_STORAGE_KEY),
-    ]);
-    const migratedMemos = mergePromptsIntoMemos(
-      parseStoredMemos(legacyMemoValue),
-      parseStoredPrompts(legacyPromptValue)
-    );
-
-    localStorage.setItem(MEMOS_STORAGE_KEY, JSON.stringify(migratedMemos));
-    await AsyncStorage.multiRemove([
-      LEGACY_MEMOS_STORAGE_KEY,
-      LEGACY_PROMPTS_STORAGE_KEY,
-    ]);
-    return migratedMemos;
-  } catch (e) {
-    console.error("Failed to fetch memos from storage", e);
-    return [];
+  const currentValue = localStorage.getItem(MEMOS_STORAGE_KEY);
+  if (currentValue !== null) {
+    const memos = JSON.parse(currentValue);
+    if (!Array.isArray(memos)) throw new Error("invalid-stored-memos");
+    return migrateMemoCollection(memos);
   }
+
+  const [legacyMemoValue, legacyPromptValue] = await Promise.all([
+    AsyncStorage.getItem(LEGACY_MEMOS_STORAGE_KEY),
+    AsyncStorage.getItem(LEGACY_PROMPTS_STORAGE_KEY),
+  ]);
+  const migratedMemos = mergePromptsIntoMemos(
+    parseStoredMemos(legacyMemoValue),
+    parseStoredPrompts(legacyPromptValue)
+  );
+
+  localStorage.setItem(MEMOS_STORAGE_KEY, JSON.stringify(migratedMemos));
+  await AsyncStorage.multiRemove([
+    LEGACY_MEMOS_STORAGE_KEY,
+    LEGACY_PROMPTS_STORAGE_KEY,
+  ]);
+  return migratedMemos;
 }
 
 export async function storeMemos(memos) {

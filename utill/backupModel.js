@@ -1,6 +1,6 @@
 const { migrateMemoCollection } = require("./memoModel");
 const { migratePromptCollection } = require("./promptModel");
-const { migrateFolderCollection } = require("./folderModel");
+const { MEMOS_FOLDER_ID, migrateFolderCollection } = require("./folderModel");
 
 const BACKUP_FORMAT = "memofind-backup";
 const BACKUP_VERSION = 2;
@@ -135,7 +135,7 @@ function itemTimestamp(item) {
   return Number.isNaN(timestamp) ? 0 : timestamp;
 }
 
-function mergeByUpdatedAt(localItems, importedItems) {
+function mergeByUpdatedAt(localItems, importedItems, { preserveOrder = false } = {}) {
   const merged = new Map(localItems.map((item) => [String(item.id), item]));
 
   for (const importedItem of importedItems) {
@@ -146,22 +146,31 @@ function mergeByUpdatedAt(localItems, importedItems) {
     }
   }
 
-  return [...merged.values()].sort(
-    (a, b) => itemTimestamp(b) - itemTimestamp(a)
-  );
+  const items = [...merged.values()];
+  return preserveOrder ? items : items.sort((a, b) => itemTimestamp(b) - itemTimestamp(a));
 }
 
 function mergeBackupData(localData, importedData) {
+  const localFolders = localData.folders || [];
+  const importedFolders = importedData.folders || [];
+  // A fresh install's newer, empty Memos folder must not override a restored default.
+  const replaceSeed =
+    !localData.memos?.length &&
+    localFolders.length === 1 &&
+    localFolders[0].nameKey === MEMOS_FOLDER_ID &&
+    importedFolders.length > 0 &&
+    (importedFolders.some((folder) => folder.id === MEMOS_FOLDER_ID) ||
+      (importedData.memos || []).every((memo) => memo.folderId));
+
   return {
     memos: mergeByUpdatedAt(localData.memos || [], importedData.memos || []),
     prompts: mergeByUpdatedAt(
       localData.prompts || [],
       importedData.prompts || []
     ),
-    folders: mergeByUpdatedAt(
-      localData.folders || [],
-      importedData.folders || []
-    ),
+    folders: mergeByUpdatedAt(replaceSeed ? [] : localFolders, importedFolders, {
+      preserveOrder: true,
+    }),
   };
 }
 
