@@ -199,10 +199,6 @@ export const allSearchOptions = [
 // 기본 선택된 검색 옵션들 (초기값)
 export { defaultSelectedSearchOptions };
 
-const defaultActionOptions = allSearchOptions.filter((option) =>
-  option.region !== "ai" && defaultSelectedSearchOptions.includes(option.key)
-);
-
 export const colorOptions = [
   "#e6e6e6",
   "#fa5252",
@@ -212,63 +208,71 @@ export const colorOptions = [
   "#8452fa",
 ];
 
-// AsyncStorage 관련 함수들
-export const getSelectedSearchOptions = async () => {
+// Bootstrap runs before the memo library is seeded. Keep an unfinished setup
+// distinct from an upgrade that already has a library but no saved shortcuts.
+const SETUP_KEY = "searchServiceSetup";
+
+export async function loadServicePreferences({ hasLibrary }) {
   try {
-    const [[, saved], [, storedVersion]] = await AsyncStorage.multiGet([
+    const [[, saved], [, version], [, setup]] = await AsyncStorage.multiGet([
       SEARCH_OPTIONS_KEY,
       SEARCH_OPTIONS_VERSION_KEY,
+      SETUP_KEY,
     ]);
-    const selectedKeys = migrateSelectedSearchOptions(
-      saved ? JSON.parse(saved) : null,
-      storedVersion
-    );
-    const serialized = JSON.stringify(selectedKeys);
-    if (saved !== serialized || storedVersion !== SEARCH_OPTIONS_VERSION) {
-      await AsyncStorage.multiSet([
-        [SEARCH_OPTIONS_KEY, serialized],
-        [SEARCH_OPTIONS_VERSION_KEY, SEARCH_OPTIONS_VERSION],
-      ]);
+    if (saved === null && (setup === "pending" || (!hasLibrary && !setup))) {
+      if (!setup) await AsyncStorage.multiSet([[SETUP_KEY, "pending"]]);
+      return { keys: defaultSelectedSearchOptions, needsSetup: true };
     }
-    return selectedKeys;
-  } catch (error) {
-    console.error("Failed to get search options:", error);
-    return defaultSelectedSearchOptions;
-  }
-};
 
-export const saveSelectedSearchOptions = async (selectedKeys) => {
+    const keys = migrateSelectedSearchOptions(saved ? JSON.parse(saved) : null, version);
+    if (saved !== JSON.stringify(keys) || version !== SEARCH_OPTIONS_VERSION) {
+      await saveSelectedSearchOptions(keys);
+    }
+    return { keys, needsSetup: false };
+  } catch (error) {
+    console.warn("Unable to load service preferences", error);
+    return { keys: defaultSelectedSearchOptions, needsSetup: false };
+  }
+}
+
+export async function saveSelectedSearchOptions(selectedKeys) {
   try {
+    const keys = sanitizeSelectedSearchOptions(selectedKeys);
     await AsyncStorage.multiSet([
-      [
-        SEARCH_OPTIONS_KEY,
-        JSON.stringify(sanitizeSelectedSearchOptions(selectedKeys)),
-      ],
+      [SEARCH_OPTIONS_KEY, JSON.stringify(keys)],
       [SEARCH_OPTIONS_VERSION_KEY, SEARCH_OPTIONS_VERSION],
+      [SETUP_KEY, "done"],
     ]);
-    return true;
+    return keys;
   } catch (error) {
-    console.error("Failed to save search options:", error);
-    return false;
+    console.warn("Unable to save service preferences", error);
+    return null;
   }
-};
+}
 
-export const getActionOptions = async () => {
-  try {
-    const selectedKeys = await getSelectedSearchOptions();
-    const selectedSearchOptions = selectedKeys
-      .map((key) => allSearchOptions.find((opt) => opt.key === key))
-      .filter((option) => option && option.region !== "ai");
-    return selectedSearchOptions;
-  } catch (error) {
-    console.error("Failed to get action options:", error);
-    return defaultActionOptions;
+export function getServiceGroups(keys) {
+  const selected = keys.map((key) => allSearchOptions.find((item) => item.key === key)).filter(Boolean);
+  return {
+    ai: selected.filter((option) => option.region === "ai"),
+    search: selected.filter((option) => option.region !== "ai"),
+  };
+}
+
+// Start with four services per group, including a local search engine when available.
+// Keep extra selections visible even after collapsing the full list.
+export function getSetupOptions(locale, selected, expanded) {
+  const localSearch = {
+    ko: "naver", ja: "yahoojp", zh: "baidu", de: "ecosia", hi: "googlein", ru: "yandex",
+  }[locale] || "duckduckgo";
+  const initial = [...defaultSelectedSearchOptions, localSearch];
+  const remaining = allSearchOptions.filter((item) => !initial.includes(item.key));
+  const groups = getServiceGroups([...initial, ...remaining.map((item) => item.key)]);
+  for (const group of ["ai", "search"]) {
+    if (!expanded[group]) {
+      groups[group] = groups[group].filter((item) =>
+        initial.includes(item.key) || selected.includes(item.key)
+      );
+    }
   }
-};
-
-export const getSelectedAIOptions = async () => {
-  const selectedKeys = await getSelectedSearchOptions();
-  return selectedKeys
-    .map((key) => allSearchOptions.find((option) => option.key === key))
-    .filter((option) => option?.region === "ai");
-};
+  return groups;
+}

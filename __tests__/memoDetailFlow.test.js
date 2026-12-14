@@ -7,7 +7,6 @@ const {
   MEMO_DETAIL_ROUTE,
   INITIAL_MEMO_DETAIL_FLOW,
   memoDetailFlowReducer,
-  memoActionSheetReducer,
   buildMemoDetailRoute,
 } = require("../utill/memoDetailFlow");
 
@@ -65,16 +64,17 @@ module.exports = [
     },
   },
   {
-    name: "search actions stay layered over the open memo detail page",
+    name: "the service Dock starts expanded on memo detail and stays off the home page",
     test: () => {
-      assert.equal(memoActionSheetReducer(false, { type: "open" }), true);
-      assert.equal(memoActionSheetReducer(true, { type: "close" }), false);
-
       const detailSource = readSource("../components/memo/MemoDetailScreen.js");
-      assert.match(detailSource, /<MemoActionModal/);
+      assert.match(detailSource, /<ServiceDock/);
+      assert.match(
+        readSource("../components/memo/ServiceDock.js"),
+        /\[expanded, setExpanded\] = useState\(true\)/
+      );
       assert.doesNotMatch(
         readSource("../components/memo/MemoHomeScreen.js"),
-        /<MemoActionModal/
+        /<ServiceDock/
       );
     },
   },
@@ -104,7 +104,7 @@ module.exports = [
     },
   },
   {
-    name: "detail renders four direct actions in the requested order",
+    name: "detail keeps delete, edit, copy and text sharing in the toolbar",
     test: () => {
       const detailSource = readSource("../components/memo/MemoDetailScreen.js");
       const optionSource = readSource("../utill/option.js");
@@ -114,34 +114,35 @@ module.exports = [
       const copyIndex = detailSource.indexOf(
         'icon={copied ? "check" : "copy"}'
       );
-      const searchIndex = detailSource.indexOf('icon="search"');
+      const shareIndex = detailSource.indexOf('icon="share"');
 
       assert.ok(deleteIndex > -1);
       assert.ok(deleteIndex < modifyIndex);
       assert.ok(modifyIndex < copyIndex);
-      assert.ok(copyIndex < searchIndex);
+      assert.ok(copyIndex < shareIndex);
 
       const headerStart = detailSource.indexOf("<ScreenHeader");
       assert.ok(headerStart >= 0);
       const headerSource = detailSource.slice(headerStart, detailSource.indexOf("<ScrollView"));
       assert.doesNotMatch(headerSource, /openEditor/);
-      assert.match(detailSource, /label=\{i18n\.t\("searchAction"\)\}/);
+      assert.match(detailSource, /label=\{i18n\.t\("shareFullMemo"\)\}/);
       assert.match(detailSource, /destructive/);
 
       assert.doesNotMatch(optionSource, /getFixedActionOptions/);
     },
   },
   {
-    name: "AI shortcuts show service names and full text sharing stays independent of AI selection",
+    name: "the Dock floats over the full-width memo and leaves the toolbar in place",
     test() {
       const detail = readSource("../components/memo/MemoDetailScreen.js");
-      const shortcut = detail.slice(detail.indexOf("function AIShortcut"), detail.indexOf("function DetailAction"));
-      assert.match(shortcut, /option\.shortLabel \|\| option\.label/);
-      assert.doesNotMatch(shortcut, /linkInput|modeLabel|showMode|t\("paste"\)/);
+      const dock = detail.indexOf("<ServiceDock");
+      assert.ok(dock > detail.indexOf("</ScrollView>") && dock < detail.indexOf("styles.actionDock"));
+      assert.match(detail, /<ScrollView\s+style=\{styles\.scroll\}/);
+      assert.match(detail, /content: \{\s+paddingHorizontal: 22,/);
+      assert.match(readSource("../components/memo/ServiceDock.js"), /edge: \{\s+position: "absolute"/);
       assert.match(detail, /await shareMemoText\(text\)/);
-      assert.doesNotMatch(detail, /shareMemoFile|setSharing/);
-      const share = detail.indexOf("onPress={share}");
-      assert.ok(share > 0 && share < detail.indexOf("{aiRows.map("));
+      assert.match(detail, /onPress=\{share\}/);
+      assert.doesNotMatch(detail, /shareMemoFile|aiRows|AIShortcut/);
     },
   },
   {
@@ -156,18 +157,38 @@ module.exports = [
     },
   },
   {
-    name: "nested search sheet contains search services only",
+    name: "selecting a service passes the launch request through without folding the Dock",
+    test() {
+      const dock = readSource("../components/memo/ServiceDock.js");
+      assert.match(dock, /<DockItems\b[^>]*onSelect=\{onSelect\}/);
+      assert.match(dock, /<DockIcon\b[^>]*onSelect=\{onSelect\}/);
+      assert.match(dock, /onPress=\{\(\) => onSelect\(option\)\}/);
+    },
+  },
+  {
+    name: "the Dock scrolls selected icons and only opens the settings panel for edits",
     test: () => {
-      const actionSource = readSource("../components/modal/MemoActionModal.js");
-
-      assert.match(actionSource, /styles\.sheetHeader/);
-      assert.match(actionSource, /i18n\.t\("searchServices"\)/);
-      assert.match(actionSource, /name="search"/);
-      assert.doesNotMatch(actionSource, /case "copy"/);
-      assert.doesNotMatch(actionSource, /modifyMemo/);
-      assert.doesNotMatch(actionSource, /deleteMemo/);
-      assert.doesNotMatch(actionSource, /fixedActionsSection/);
-      assert.doesNotMatch(actionSource, /memoActions/);
+      const dock = readSource("../components/memo/ServiceDock.js");
+      assert.match(dock, /<ScrollView[\s\S]*groups\.ai, groups\.search[\s\S]*<\/ScrollView>/);
+      assert.match(dock, /searchIconMap\[option\.key\]/);
+      assert.match(dock, /accessibilityLabel=\{option\.label\}/);
+      assert.match(dock, /onLongPress=/);
+      assert.match(dock, /aria-expanded=\{false\}/);
+      assert.match(dock, /aria-expanded=\{true\}/);
+      assert.match(dock, /hardwareBackPress/);
+      assert.match(dock, /<RightPanel visible=\{editing\}/);
+      assert.match(dock, /<SearchOptionsScreen/);
+      assert.doesNotMatch(dock, /modifyMemo|deleteMemo|shareMemoText|linkInput|modeLabel/);
+    },
+  },
+  {
+    name: "first-run setup and subsequent editing share the same service selection screen",
+    test: () => {
+      const root = readSource("../components/navigation/RootNavigator.js");
+      const settings = readSource("../components/settings/SettingsScreen.js");
+      assert.match(root, /services\.needsSetup/);
+      assert.match(root, /<SearchOptionsScreen firstRun/);
+      assert.match(settings, /<SearchOptionsScreen onClose/);
     },
   },
 ];

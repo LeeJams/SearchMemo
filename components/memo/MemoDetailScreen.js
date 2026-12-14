@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -9,7 +9,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
@@ -17,7 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
 import { useTheme } from "../../hooks/useTheme";
 import { useMemoStore } from "../../hooks/useMemoStore";
-import { getSelectedAIOptions } from "../../utill/option";
+import { getServiceGroups } from "../../utill/option";
 import {
   canShareText,
   shareMemoText,
@@ -25,12 +24,9 @@ import {
 } from "../../utill/memoTransfer";
 import ScreenHeader from "../ui/ScreenHeader";
 import i18n from "../../locales/i18n";
-import { searchIconMap } from "../icons/SearchIcons";
-import MemoActionModal from "../modal/MemoActionModal";
+import ServiceDock from "./ServiceDock";
 
 const { getMemoTitle } = require("../../utill/memoModel");
-const { memoActionSheetReducer } = require("../../utill/memoDetailFlow");
-const { buildActionGridRows } = require("../../utill/memoActionLayout");
 const {
   buildSearchLaunchPlan,
   copyMemoText,
@@ -49,18 +45,12 @@ function openService(url) {
 
 export default function MemoDetailScreen({ navigation, route }) {
   const { theme } = useTheme();
-  const { height } = useWindowDimensions();
-  const { findMemo, openEditor, deleteMemo } = useMemoStore();
+  const { findMemo, openEditor, deleteMemo, services } = useMemoStore();
   const [copied, setCopied] = useState(false);
-  const [aiOptions, setAIOptions] = useState([]);
   const [pending, setPending] = useState(null);
   const [notice, setNotice] = useState(null);
   const handoff = useRef(null);
   const [transferError, setTransferError] = useState(null);
-  const [actionsVisible, dispatchActionSheet] = useReducer(
-    memoActionSheetReducer,
-    false
-  );
 
   // Deleting pops the screen, but it stays mounted until the animation ends.
   // Keep the last snapshot so the page does not flash empty on the way out.
@@ -69,15 +59,7 @@ export default function MemoDetailScreen({ navigation, route }) {
   if (storedMemo) lastMemo.current = storedMemo;
   const memo = storedMemo || lastMemo.current;
   const text = memo?.text || "";
-  const shortcuts = useMemo(
-    () => aiOptions.map((option) => ({
-      option,
-      plan: buildSearchLaunchPlan(option, text, Platform.OS),
-    })),
-    [aiOptions, text]
-  );
-  const aiRows = buildActionGridRows(shortcuts, 4);
-  const compact = height < 720 && aiRows.length > 1;
+  const groups = useMemo(() => getServiceGroups(services.keys), [services.keys]);
 
   useEffect(() => {
     setTransferError(null);
@@ -86,7 +68,6 @@ export default function MemoDetailScreen({ navigation, route }) {
 
   useFocusEffect(
     useCallback(() => {
-      let active = true;
       const cancelHandoff = () => {
         handoff.current?.cancel?.();
         handoff.current = null;
@@ -94,11 +75,7 @@ export default function MemoDetailScreen({ navigation, route }) {
       const subscription = AppState.addEventListener("change", (state) => {
         if (state === "background") cancelHandoff();
       });
-      getSelectedAIOptions().then((options) => {
-        if (active) setAIOptions(options);
-      });
       return () => {
-        active = false;
         subscription.remove();
         cancelHandoff();
       };
@@ -132,25 +109,27 @@ export default function MemoDetailScreen({ navigation, route }) {
     });
   };
 
-  const copyAndOpen = async (shortcut) => {
+  const copyAndOpen = async (option) => {
     if (pending || handoff.current) return;
-    setPending(shortcut?.option.key || "copy");
+    setPending(option?.key || "copy");
     setTransferError(null);
     setCopied(false);
     try {
-      if (shortcut) {
-        const request = {};
-        handoff.current = request;
-        const launched = await executeSearchLaunch(shortcut.plan, {
-          copyText: writeClipboard,
-          afterCopy: (plan) => showLaunchNotice(request, plan),
-          openUrl: openService,
-        });
-        if (launched === false) return;
-      } else {
+      if (!option) {
         await copyMemoText(text, writeClipboard);
+        setCopied(true);
+        return;
       }
-      setCopied(true);
+
+      const request = {};
+      handoff.current = request;
+      const plan = buildSearchLaunchPlan(option, text, Platform.OS);
+      const launched = await executeSearchLaunch(plan, {
+        copyText: writeClipboard,
+        afterCopy: (copiedPlan) => showLaunchNotice(request, copiedPlan),
+        openUrl: openService,
+      });
+      if (launched !== false && plan.clipboardText !== null) setCopied(true);
     } catch (error) {
       setTransferError(error instanceof MemoCopyError ? "copyFailed" : "openLinkError");
     } finally {
@@ -220,6 +199,7 @@ export default function MemoDetailScreen({ navigation, route }) {
             {memo.date}
           </Text>
         </ScrollView>
+        <ServiceDock groups={groups} onSelect={copyAndOpen} disabled={pending !== null} />
         {notice && (
           <View
             pointerEvents="none"
@@ -245,30 +225,6 @@ export default function MemoDetailScreen({ navigation, route }) {
       </View>
 
       <View style={[styles.actionDock, { borderTopColor: theme.border }]}>
-        <View style={styles.aiHeading}>
-          {shortcuts.length > 0 && (
-            <Text accessibilityRole="header" style={[styles.aiTitle, { color: theme.text }]}>
-              {i18n.t("aiServices")}
-            </Text>
-          )}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={i18n.t("shareFullMemo")}
-            accessibilityState={{ disabled: pending !== null, busy: pending === "share" }}
-            style={({ pressed }) => [styles.shareButton, pressed && styles.pressed]}
-            disabled={pending !== null}
-            onPress={share}
-          >
-            {pending === "share" ? (
-              <ActivityIndicator size="small" color={theme.primary} />
-            ) : (
-              <Feather name="share" size={17} color={theme.primary} />
-            )}
-            <Text style={[styles.shareLabel, { color: theme.primary }]}>
-              {i18n.t("shareFullMemo")}
-            </Text>
-          </Pressable>
-        </View>
         {transferError && (
           <Text
             accessibilityRole="alert"
@@ -278,38 +234,6 @@ export default function MemoDetailScreen({ navigation, route }) {
             {i18n.t(transferError)}
           </Text>
         )}
-        {shortcuts.length > 0 && (
-          <ScrollView
-            style={{ flexGrow: 0, maxHeight: height * (compact ? 0.34 : 0.36) }}
-            contentContainerStyle={styles.aiGrid}
-          >
-            {aiRows.map((row, rowIndex) => (
-              <View key={`ai-row-${rowIndex}`} style={styles.aiRow}>
-                {row.map((shortcut, columnIndex) =>
-                  shortcut ? (
-                    <AIShortcut
-                      key={shortcut.option.key}
-                      option={shortcut.option}
-                      compact={compact}
-                      prefill={shortcut.plan.prefill}
-                      onPress={() => copyAndOpen(shortcut)}
-                      loading={pending === shortcut.option.key}
-                      disabled={pending !== null}
-                    />
-                  ) : (
-                    <View
-                      key={`ai-placeholder-${columnIndex}`}
-                      style={styles.aiPlaceholder}
-                      accessibilityElementsHidden
-                      importantForAccessibility="no-hide-descendants"
-                    />
-                  )
-                )}
-              </View>
-            ))}
-          </ScrollView>
-        )}
-
         <View
           style={[
             styles.toolbar,
@@ -345,58 +269,16 @@ export default function MemoDetailScreen({ navigation, route }) {
             active={copied}
           />
           <DetailAction
-            icon="search"
-            label={i18n.t("searchAction")}
-            onPress={() => dispatchActionSheet({ type: "open" })}
+            icon="share"
+            label={i18n.t("shareFullMemo")}
+            onPress={share}
             disabled={pending !== null}
+            loading={pending === "share"}
             prominent
           />
         </View>
       </View>
-
-      <MemoActionModal
-        visible={actionsVisible}
-        closeModal={() => dispatchActionSheet({ type: "close" })}
-        selectedMemo={memo}
-      />
     </SafeAreaView>
-  );
-}
-
-function AIShortcut({ option, compact, prefill, onPress, loading, disabled }) {
-  const { theme } = useTheme();
-  const Icon = searchIconMap[option.key];
-
-  return (
-    <Pressable
-      style={({ pressed }) => [
-        styles.aiButton,
-        compact && styles.compactAIButton,
-        { backgroundColor: theme.backgroundSecondary, borderColor: theme.border },
-        disabled && !loading && styles.disabled,
-        pressed && styles.pressed,
-      ]}
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={option.label}
-      accessibilityHint={i18n.t(prefill ? "pasteIfEmpty" : "pasteAfterOpen")}
-      accessibilityState={{ disabled, busy: loading }}
-    >
-      {loading ? (
-        <ActivityIndicator size="small" color={theme.primary} />
-      ) : (
-        <Icon size={compact ? 18 : 26} color={theme.text} />
-      )}
-      <Text
-        style={[styles.aiLabel, { color: theme.text }]}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.8}
-      >
-        {option.shortLabel || option.label}
-      </Text>
-    </Pressable>
   );
 }
 
@@ -408,6 +290,7 @@ function DetailAction({
   iconOnly = false,
   prominent = false,
   active = false,
+  loading = false,
   disabled = false,
 }) {
   const { theme } = useTheme();
@@ -434,8 +317,13 @@ function DetailAction({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled, busy: loading }}
     >
-      <Feather name={icon} size={19} color={foregroundColor} />
+      {loading ? (
+        <ActivityIndicator size="small" color={foregroundColor} />
+      ) : (
+        <Feather name={icon} size={19} color={foregroundColor} />
+      )}
       {!iconOnly && (
         <Text
           style={[
@@ -480,30 +368,6 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  aiHeading: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "flex-end",
-    gap: 12,
-    paddingHorizontal: 4,
-  },
-  aiTitle: {
-    flex: 1,
-    fontSize: 14,
-    fontFamily: "NotoSansKR",
-  },
-  shareButton: {
-    maxWidth: "68%",
-    minHeight: 44,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
-  shareLabel: {
-    flexShrink: 1,
-    fontSize: 13,
-    fontFamily: "NotoSansKR",
-  },
   aiHint: {
     position: "absolute",
     bottom: 14,
@@ -520,41 +384,9 @@ const styles = StyleSheet.create({
   hintBody: { flex: 1, gap: 3 },
   hintTitle: { fontSize: 14, fontFamily: "NotoSansKR" },
   aiHintText: { fontSize: 13, fontFamily: "NotoSansKR-Regular" },
-  transferError: { marginBottom: 8, fontSize: 14, fontFamily: "NotoSansKR" },
-  aiGrid: {
-    gap: 8,
-  },
-  aiRow: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  aiPlaceholder: {
-    flex: 1,
-  },
-  aiButton: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 66,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    paddingHorizontal: 4,
-    paddingVertical: 8,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  aiLabel: {
-    fontSize: 12,
-    fontFamily: "NotoSansKR",
-  },
-  compactAIButton: {
-    minHeight: 58,
-    paddingVertical: 5,
-    gap: 1,
-    borderRadius: 14,
-  },
+  transferError: { marginTop: 8, fontSize: 14, fontFamily: "NotoSansKR" },
   toolbar: {
-    marginTop: 10,
+    marginTop: 8,
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
@@ -591,8 +423,5 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.65,
     transform: [{ scale: 0.97 }],
-  },
-  disabled: {
-    opacity: 0.45,
   },
 });

@@ -23,17 +23,6 @@ function memoDetailFlowReducer(state = INITIAL_MEMO_DETAIL_FLOW, action = {}) {
   }
 }
 
-function memoActionSheetReducer(visible = false, action = {}) {
-  switch (action.type) {
-    case "open":
-      return true;
-    case "close":
-      return false;
-    default:
-      return visible;
-  }
-}
-
 function buildMemoDetailRoute(memo) {
   if (!memo || !memo.id) return null;
   return [MEMO_DETAIL_ROUTE, { memoId: memo.id }];
@@ -44,6 +33,5 @@ module.exports = {
   MEMO_DETAIL_ROUTE,
   INITIAL_MEMO_DETAIL_FLOW,
   memoDetailFlowReducer,
-  memoActionSheetReducer,
   buildMemoDetailRoute,
 };

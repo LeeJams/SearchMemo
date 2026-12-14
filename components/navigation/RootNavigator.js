@@ -4,6 +4,7 @@ import { useMemoStore } from "../../hooks/useMemoStore";
 import MemoHomeScreen from "../memo/MemoHomeScreen";
 import MemoDetailScreen from "../memo/MemoDetailScreen";
 import MemoInputModal from "../modal/MemoInputModal";
+import SearchOptionsScreen from "../settings/SearchOptionsScreen";
 
 const {
   MEMO_HOME_ROUTE,
@@ -12,8 +13,13 @@ const {
 
 const Stack = createNativeStackNavigator();
 
+function ServiceSetup() {
+  return <SearchOptionsScreen firstRun />;
+}
+
 export default function RootNavigator() {
   const {
+    services,
     folders,
     addFolder,
     editorVisible,
@@ -22,6 +28,14 @@ export default function RootNavigator() {
     closeEditor,
     saveMemo,
   } = useMemoStore();
+
+  if (services.needsSetup) {
+    return (
+      <Stack.Navigator screenOptions={{ headerShown: false, gestureEnabled: false }}>
+        <Stack.Screen name="ServiceSetup" component={ServiceSetup} />
+      </Stack.Navigator>
+    );
+  }
 
   return (
     <>

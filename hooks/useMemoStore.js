@@ -5,6 +5,7 @@ import { useFolders } from "./useFolders";
 import { useLanguage } from "./useLanguage";
 import { getFolders } from "../utill/folder";
 import { getMemos } from "../utill/memo";
+import { loadServicePreferences, saveSelectedSearchOptions } from "../utill/option";
 import i18n from "../locales/i18n";
 
 const { mergePromptsIntoMemos } = require("../utill/memoModel");
@@ -27,6 +28,7 @@ function folderLabels() {
 export function MemoStoreProvider({ children }) {
   const { locale } = useLanguage();
   const [loadFailed, setLoadFailed] = useState(false);
+  const [services, setServices] = useState(null);
   const {
     memos,
     isInit,
@@ -60,9 +62,14 @@ export function MemoStoreProvider({ children }) {
     let active = true;
     // Both reads must succeed before either persistence effect can run.
     Promise.all([getFolders(), getMemos()])
-      .then(([stored, notes]) => {
+      .then(async ([stored, notes]) => {
+        if (!active) return;
+        const preferences = await loadServicePreferences({
+          hasLibrary: stored.folders.length > 0 || notes.length > 0,
+        });
         if (!active) return;
         const library = prepareLibrary({ ...stored, memos: notes }, folderLabels());
+        setServices(preferences);
         replaceFolders(library.folders);
         replaceMemos(library.memos);
       })
@@ -86,6 +93,13 @@ export function MemoStoreProvider({ children }) {
     dispatchEditorFlow({ type: "openEditor", memoId, folderId: folderId ?? folders[0].id });
 
   const closeEditor = () => dispatchEditorFlow({ type: "closeEditor" });
+
+  const saveServices = async (selectedKeys) => {
+    const keys = await saveSelectedSearchOptions(selectedKeys);
+    if (!keys) return false;
+    setServices({ keys, needsSetup: false });
+    return true;
+  };
 
   const saveMemo = (memoData) => {
     if (memoData.id) {
@@ -122,6 +136,8 @@ export function MemoStoreProvider({ children }) {
   const findMemo = (id) => memos.find((memo) => memo.id === id) || null;
 
   const value = {
+    services,
+    saveServices,
     memos,
     folders,
     initialized: isInit,

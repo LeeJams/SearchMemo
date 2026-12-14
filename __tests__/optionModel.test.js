@@ -81,36 +81,70 @@ module.exports = [
     },
   },
   {
-    name: "fresh preferences select exactly four AI services and keep search services separate",
+    name: "first launch offers defaults and unfinished setup survives the library being created",
     async test() {
       const { services, storage } = loadOptionServices();
-      assert.deepEqual((await services.getSelectedAIOptions()).map((option) => option.key), [
-        "chatgpt", "claude", "gemini", "grok",
-      ]);
-      assert.deepEqual(
-        (await services.getActionOptions()).map((option) => option.key),
-        ["google", "youtube", "bing"]
-      );
-      assert.deepEqual(
-        JSON.parse(storage.get("selectedSearchOptions")),
-        defaultSelectedSearchOptions
-      );
+      const initial = await services.loadServicePreferences({ hasLibrary: false });
+      assert.deepEqual(initial, { keys: defaultSelectedSearchOptions, needsSetup: true });
+      assert.equal(storage.has("selectedSearchOptions"), false);
+      assert.deepEqual(await services.loadServicePreferences({ hasLibrary: true }), initial);
+      await services.saveSelectedSearchOptions(["claude", "naver"]);
+      assert.deepEqual(await services.loadServicePreferences({ hasLibrary: true }), {
+        keys: ["claude", "naver"], needsSetup: false,
+      });
     },
   },
   {
-    name: "all selected AI services appear in detail and none appear in search",
+    name: "accepting defaults completes setup with four AI and three search services",
     async test() {
-      const selected = ["deepseek", "google", "claude", "copilot", "scholar", "perplexity", "grok"];
-      const { services } = loadOptionServices(selected);
-      const aiOptions = await services.getSelectedAIOptions();
-      const searchOptions = await services.getActionOptions();
-      assert.deepEqual(aiOptions.map((option) => option.key), [
+      const { services, storage } = loadOptionServices();
+      const initial = await services.loadServicePreferences({ hasLibrary: false });
+      await services.saveSelectedSearchOptions(initial.keys);
+      const saved = await services.loadServicePreferences({ hasLibrary: false });
+      assert.equal(saved.needsSetup, false);
+      const groups = services.getServiceGroups(saved.keys);
+      assert.deepEqual(groups.ai.map((option) => option.key), [
+        "chatgpt", "claude", "gemini", "grok",
+      ]);
+      assert.deepEqual(groups.search.map((option) => option.key), ["google", "youtube", "bing"]);
+      assert.deepEqual(JSON.parse(storage.get("selectedSearchOptions")), defaultSelectedSearchOptions);
+    },
+  },
+  {
+    name: "upgrades with existing notes or service choices bypass first-run setup",
+    async test() {
+      const { services } = loadOptionServices();
+      const result = await services.loadServicePreferences({ hasLibrary: true });
+      assert.deepEqual(result, { keys: defaultSelectedSearchOptions, needsSetup: false });
+      const keys = ["deepseek", "google", "claude", "copilot", "scholar", "perplexity", "grok"];
+      const existing = loadOptionServices(keys).services;
+      const saved = await existing.loadServicePreferences({ hasLibrary: false });
+      assert.deepEqual(saved, { keys, needsSetup: false });
+      const groups = existing.getServiceGroups(saved.keys);
+      assert.deepEqual(groups.ai.map((option) => option.key), [
         "deepseek", "claude", "copilot", "perplexity", "grok",
       ]);
-      assert.deepEqual(searchOptions.map((option) => option.key), ["google", "scholar"]);
-      assert.ok(aiOptions.every((option) => option.region === "ai"));
-      assert.ok(searchOptions.every((option) => option.region !== "ai"));
-      assert.deepEqual(await services.getSelectedSearchOptions(), selected);
+      assert.deepEqual(groups.search.map((option) => option.key), ["google", "scholar"]);
+      assert.ok(groups.ai.every((option) => option.region === "ai"));
+      assert.ok(groups.search.every((option) => option.region !== "ai"));
+    },
+  },
+  {
+    name: "setup includes local choices, exposes the full catalog and keeps selections when collapsed",
+    test() {
+      const { services } = loadOptionServices();
+      for (const locale of ["ko", "en", "ja", "de", "ru", "hi", "zh"]) {
+        const initial = services.getSetupOptions(locale, defaultSelectedSearchOptions, {});
+        assert.equal(initial.ai.length, 4);
+        assert.equal(initial.search.length, 4);
+        if (locale === "ko") assert.equal(initial.search[3].key, "naver");
+        const all = services.getSetupOptions(locale, [], { ai: true, search: true });
+        assert.deepEqual([...all.ai, ...all.search].map((o) => o.key).sort(),
+          services.allSearchOptions.map((o) => o.key).sort());
+        const collapsed = services.getSetupOptions(locale, ["scholar", "deepseek"], {});
+        assert.ok(collapsed.ai.some((o) => o.key === "deepseek"));
+        assert.ok(collapsed.search.some((o) => o.key === "scholar"));
+      }
     },
   },
   {
@@ -181,17 +215,14 @@ module.exports = [
     name: "AI-only and search-only preferences keep the other service area empty",
     async test() {
       const { services } = loadOptionServices(["chatgpt", "deepseek"]);
-      assert.deepEqual(await services.getActionOptions(), []);
-      assert.deepEqual(
-        (await services.getSelectedAIOptions()).map((option) => option.key),
-        ["chatgpt", "deepseek"]
-      );
-      await services.saveSelectedSearchOptions(["google"]);
-      assert.deepEqual(await services.getSelectedAIOptions(), []);
-      assert.deepEqual(
-        (await services.getActionOptions()).map((option) => option.key),
-        ["google"]
-      );
+      const saved = await services.loadServicePreferences({ hasLibrary: true });
+      const first = services.getServiceGroups(saved.keys);
+      assert.deepEqual(first.search, []);
+      assert.deepEqual(first.ai.map((o) => o.key), ["chatgpt", "deepseek"]);
+      const keys = await services.saveSelectedSearchOptions(["google"]);
+      const second = services.getServiceGroups(keys);
+      assert.deepEqual(second.ai, []);
+      assert.deepEqual(second.search.map((o) => o.key), ["google"]);
     },
   },
 ];
