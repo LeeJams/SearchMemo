@@ -12,6 +12,7 @@ const testFiles = [
   "../__tests__/promptModel.test.js",
   "../__tests__/backupModel.test.js",
   "../__tests__/backupService.test.js",
+  "../__tests__/appLinks.test.js",
   "../__tests__/translations.test.js",
 ];
 
